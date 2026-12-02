@@ -585,8 +585,25 @@ impl PdfCraftApp {
             .density(craft::theme::Size::Comfortable)
             .direction(direction)
             .scale(Scale::new(crate::ui_scale::zoom(self.ui_scale, system, native)));
-        if let Ok(theme) = craft::theme::ThemeId::parse("craft.graphite") {
-            root.set_theme(theme);
+        // Ear Level Marketing's brand theme (themes/earlevel.json), embedded at build time. A file that fails to parse
+        // falls back to Graphite, the theme PdfCraft ships with.
+        static EAR_LEVEL: std::sync::OnceLock<Option<Arc<craft::theme::ThemeDef>>> = std::sync::OnceLock::new();
+        let ear_level = EAR_LEVEL.get_or_init(|| {
+            match craft::theme::format::parse(include_bytes!("../../../themes/earlevel.json")) {
+                Ok(file) => Some(Arc::new(file.theme)),
+                Err(e) => {
+                    log::warn!("the Ear Level theme could not be read: {e:?}");
+                    None
+                }
+            }
+        });
+        match ear_level {
+            Some(def) => root = root.library_theme(Arc::clone(def)),
+            None => {
+                if let Ok(theme) = craft::theme::ThemeId::parse("craft.graphite") {
+                    root.set_theme(theme);
+                }
+            }
         }
         root.sizes = Arc::clone(sizes);
         // Windows caption buttons and the free title band keep the normal arrow while remaining draggable.
